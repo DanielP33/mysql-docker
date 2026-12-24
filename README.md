@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/database-hero.svg" width="100%" alt="MySQL on Docker — local MySQL 8.4 Compose lab with guarded fresh startup, one official MySQL service, loopback-only host access and persistent storage.">
+</p>
+
 # MySQL on Docker
 
 **A persistent MySQL 8.4 LTS database in one Compose service.** Designed for a local learning environment: no cloud account, no custom image, no network-wide port exposure.
