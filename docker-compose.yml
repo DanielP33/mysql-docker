@@ -5,5 +5,23 @@ services:
       - "127.0.0.1:3306:3306"
     environment:
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in your local .env file}"
+    # A local read-only pre-initialization guard delegates unchanged to the
+    # official image. Explicitly preserve the image's default mysqld command.
+    entrypoint: ["/bin/bash", "/usr/local/bin/mysql-password-guard.sh"]
+    command: ["mysqld"]
     volumes:
       - ./mysql/mysql:/var/lib/mysql
+      - type: bind
+        source: ./mysql-password-guard.sh
+        target: /usr/local/bin/mysql-password-guard.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    # TCP liveness only; never use the initialization password in a probe.
+    # An initialized DB can retain a different account password.
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping --protocol=tcp --host=127.0.0.1 --silent >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 3s
+      retries: 35
+      start_period: 10s

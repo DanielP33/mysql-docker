@@ -11,6 +11,8 @@ umask 077
 lab="$(mktemp -d "$RUNNER_TEMP/mysql-compose-test.XXXXXX")"
 project="mysql-regression-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 cp docker-compose.yml "$lab/docker-compose.yml"
+cp mysql-password-guard.sh "$lab/mysql-password-guard.sh"
+bash -n "$lab/mysql-password-guard.sh"
 env_file="$lab/.env"
 
 compose() {
@@ -124,8 +126,15 @@ expect_bad_password() {
   printf 'PASS: %s (expected MySQL ERROR 1045)\n' "$label"
 }
 
-compose up -d
+compose up -d --wait --wait-timeout 120
 container_id="$(compose ps -a -q mysql)"
+check 'TCP readiness health check' "$(docker inspect --format '{{.State.Health.Status}}' "$container_id")" healthy
+docker inspect --format '{{json .Mounts}}' "$container_id" | python3 -c '
+import json,sys
+mounts = json.load(sys.stdin)
+assert any(m["Destination"] == "/usr/local/bin/mysql-password-guard.sh" and not m["RW"] for m in mounts)
+print("PASS: guard is a read-only mount")
+'
 docker inspect --format '{{json .Config.Env}}' "$container_id" | python3 -c '
 import json, os, sys
 entries = [line.partition("=")[2] for line in json.load(sys.stdin)
@@ -163,11 +172,11 @@ compose restart mysql
 wait_for_mysql
 check 'committed row survives container restart' "$(mysql_query 'SELECT id FROM ci_smoke.marker')" 42
 compose stop
-compose up -d
+compose up -d --wait --wait-timeout 120
 wait_for_mysql
 check 'committed row survives stop/start' "$(mysql_query 'SELECT id FROM ci_smoke.marker')" 42
 compose down
-compose up -d
+compose up -d --wait --wait-timeout 120
 wait_for_mysql
 check 'committed row survives removal/recreation' "$(mysql_query 'SELECT id FROM ci_smoke.marker')" 42
 
@@ -175,52 +184,86 @@ check 'committed row survives removal/recreation' "$(mysql_query 'SELECT id FROM
 new_password="$(openssl rand -hex 24)"
 echo "::add-mask::$new_password"
 printf "MYSQL_ROOT_PASSWORD='%s'\n" "$new_password" > "$env_file"
-compose up -d --force-recreate
+compose up -d --wait --wait-timeout 120 --force-recreate
 wait_for_mysql
 expect_bad_password 'changing .env alone does not rotate existing root credential' "$new_password"
 check 'existing root credential and data remain usable' "$(mysql_query 'SELECT id FROM ci_smoke.marker')" 42
 
-# Probe apostrophe handling independently, on a fresh lab. Never print the password
-# or raw bootstrap error; the official entrypoint may reject SQL quote characters.
-cleanup
-lab="$(mktemp -d "$RUNNER_TEMP/mysql-compose-test.XXXXXX")"
-project="mysql-apostrophe-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-cp docker-compose.yml "$lab/docker-compose.yml"
-env_file="$lab/.env"
-export TEST_PASSWORD="$(openssl rand -hex 24)""'suffix"
-echo "::add-mask::$TEST_PASSWORD"
+# Initialization-only guard must not block an already initialized database,
+# even when the ignored environment value contains an apostrophe.
+ignored_password="$(openssl rand -hex 24)"'ignored'"'suffix"
+echo "::add-mask::$ignored_password"
+export IGNORED_PASSWORD="$ignored_password"
 python3 - "$env_file" <<'PY'
+import os, sys
+from pathlib import Path
+value = os.environ["IGNORED_PASSWORD"].replace("'", "\\'")
+Path(sys.argv[1]).write_text("MYSQL_ROOT_PASSWORD='" + value + "'\n", encoding="utf-8")
+PY
+compose config --format json | python3 -c '
+import json, os, sys
+assert json.load(sys.stdin)["services"]["mysql"]["environment"]["MYSQL_ROOT_PASSWORD"] == os.environ["IGNORED_PASSWORD"]
+print("PASS: quote-containing changed environment value parsed exactly")
+'
+compose up -d --wait --wait-timeout 120 --force-recreate
+wait_for_mysql
+expect_bad_password 'initialized DB does not adopt quote-containing environment value' "$ignored_password"
+check 'initialized DB restarts despite ignored quote-containing value' "$(mysql_query 'SELECT id FROM ci_smoke.marker')" 42
+
+# Fresh data must be rejected before the official entrypoint starts; previous
+# CI reproduced ERROR 1064 from upstream, and this lab no longer lets that
+# invalid value reach upstream. Each case uses a separate disposable project.
+expect_guard_rejection() {
+  local label="$1" value="$2" logs container status suffix
+  cleanup
+  lab="$(mktemp -d "$RUNNER_TEMP/mysql-guard-test.XXXXXX")"
+  suffix="${lab##*.}"
+  project="mysql-guard-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${suffix,,}"
+  cp docker-compose.yml "$lab/docker-compose.yml"
+  cp mysql-password-guard.sh "$lab/mysql-password-guard.sh"
+  env_file="$lab/.env"
+  export TEST_PASSWORD="$value"
+  if [[ "$value" =~ [^[:space:]] && ! "$value" =~ [[:cntrl:]] ]]; then
+    echo "::add-mask::$TEST_PASSWORD"
+  fi
+  python3 - "$env_file" <<'PY'
 import os, sys
 from pathlib import Path
 value = os.environ["TEST_PASSWORD"].replace("'", "\\'")
 Path(sys.argv[1]).write_text("MYSQL_ROOT_PASSWORD='" + value + "'\n", encoding="utf-8")
 PY
-compose config --format json | python3 -c '
+  compose config --format json | python3 -c '
 import json, os, sys
-assert json.load(sys.stdin)["services"]["mysql"]["environment"]["MYSQL_ROOT_PASSWORD"] == os.environ["TEST_PASSWORD"], "escaped apostrophe changed during Compose parsing"
-print("PASS: escaped apostrophe survived Compose parsing")
+assert json.load(sys.stdin)["services"]["mysql"]["environment"]["MYSQL_ROOT_PASSWORD"] == os.environ["TEST_PASSWORD"], "guard test password changed during Compose parsing"
 '
-compose up -d
-quote_supported=0
-for ((seconds=0; seconds<60; seconds+=2)); do
-  if [[ "$(mysql_query 'SELECT 1' 2>/dev/null || true)" == 1 ]]; then
-    quote_supported=1
-    break
+  # --wait turns the early container exit into a failing start command.
+  if compose up -d --wait --wait-timeout 20 >"$lab/start.log" 2>&1; then
+    printf 'FAIL: %s unexpectedly started a database\n' "$label"
+    exit 1
   fi
   container="$(compose ps -a -q mysql)"
-  if [[ -n "$container" ]] && [[ "$(docker inspect --format '{{.State.Status}}' "$container")" == exited ]]; then
-    break
+  [[ -n "$container" ]] || { echo "FAIL: no guarded container found"; exit 1; }
+  status="$(docker inspect --format '{{.State.ExitCode}} {{.State.Status}}' "$container")"
+  check "$label returned the guard exit code" "$status" '64 exited'
+  logs="$(compose logs --no-color mysql 2>&1)"
+  [[ "$logs" == *'Initialization password rejected:'* ]] || {
+    printf 'FAIL: %s lacked the guard diagnostic\n' "$label"; exit 1;
+  }
+  [[ "$logs" != *'Entrypoint script for MySQL Server'* ]] || {
+    printf 'FAIL: %s reached upstream initialization\n' "$label"; exit 1;
+  }
+  if [[ "$value" =~ [^[:space:]] && "$logs" == *"$value"* ]]; then
+    printf 'FAIL: %s echoed the rejected value\n' "$label"; exit 1
   fi
-  sleep 2
-done
-if [[ "$quote_supported" == 1 ]]; then
-  echo 'PASS: apostrophe password authenticated in the fresh MySQL lab'
-elif compose logs mysql 2>&1 | grep 'ERROR 1064' >/dev/null; then
-  echo 'KNOWN LIMITATION (upstream MySQL container initialization): apostrophe password causes MySQL ERROR 1064; prefer a long random hexadecimal password.'
-else
-  echo 'FAIL: fresh apostrophe-password diagnostic failed for an unexpected reason.'
-  compose ps -a
-  exit 1
-fi
+  [[ ! -d "$lab/mysql/mysql/mysql" ]] || {
+    printf 'FAIL: %s initialized system database files\n' "$label"; exit 1;
+  }
+  printf 'PASS: %s rejected before MySQL initialization; no credential printed\n' "$label"
+}
+
+expect_guard_rejection 'apostrophe' "$(openssl rand -hex 24)"'prefix'"'suffix"
+expect_guard_rejection 'backslash' "$(openssl rand -hex 24)"'prefix\suffix'
+expect_guard_rejection 'control character' "$(openssl rand -hex 24)"$'prefix\tsuffix'
+expect_guard_rejection 'whitespace-only password' '   '
 
 echo 'PASS: actual Compose credential guard, authentication, host handshake, schema constraints, rollback, persistence and existing-data credential behavior.'
