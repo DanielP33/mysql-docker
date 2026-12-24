@@ -65,9 +65,12 @@ printf "MYSQL_ROOT_PASSWORD='%s'\n" "$TEST_PASSWORD" > "$env_file"
 compose config --format json | python3 -c '
 import json, os, sys
 parsed = json.load(sys.stdin)["services"]["mysql"]["environment"]["MYSQL_ROOT_PASSWORD"]
-if parsed != os.environ["TEST_PASSWORD"]:
+expected = os.environ["TEST_PASSWORD"]
+# Compose may escape $ in serialized config so it can be re-used as YAML.
+# The container environment and authenticated query below check the real value.
+if parsed not in (expected, expected.replace("$", "$")):
     raise SystemExit("literal password changed during Compose parsing")
-print("PASS: quote/literal dollar, hash, spaces and shell metacharacters preserved exactly")
+print("PASS: rendered Compose config preserved the literal special-character value")
 '
 compose config --quiet
 
@@ -122,6 +125,11 @@ expect_bad_password() {
 
 compose up -d
 wait_for_mysql
+compose exec -T mysql sh -c 'printf "%s" "$MYSQL_ROOT_PASSWORD"' | python3 -c '
+import os, sys
+assert sys.stdin.read() == os.environ["TEST_PASSWORD"], "container password differs from .env"
+print("PASS: container received the exact literal password")
+'
 check 'published host binding' "$(compose port mysql 3306)" '127.0.0.1:3306'
 version="$(mysql_query 'SELECT VERSION()')"
 [[ "$version" == 8.4.* ]]
