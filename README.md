@@ -52,9 +52,7 @@ flowchart TD
     L["Local client :3306"] --> M
 ```
 
-For **fresh database initialization**, a read-only [password guard](mysql-password-guard.sh) rejects apostrophes, backslashes, control characters, and whitespace-only values without printing them. An escaped apostrophe was observed to cause SQL error 1064 in the [official MySQL 8.4.13 image](https://github.com/DanielP33/mysql-docker/actions/runs/51604252948), despite correct Compose parsing; other characters with SQL escaping or control semantics are conservatively excluded. The guard does not change the supplied password, write data files, or reimplement setup; it delegates the original command to the official entrypoint. An unsupported new password exits with code 64 before MySQL begins initializing. Use a long random hexadecimal password instead.
-
-The guard checks only the default data-directory mount used by this lab and delegates to the original MySQL image. It is not a custom initialization process.
+For **fresh database initialization**, the [password guard](mysql-password-guard.sh) validates the password before invoking the official MySQL entrypoint. It rejects apostrophes, backslashes, control characters and whitespace-only values without printing or modifying them. This addresses an initialization issue reproduced in the [official MySQL 8.4.13 image](https://github.com/DanielP33/mysql-docker/actions/runs/51604252948). Unsupported input exits with code 64 before data is initialized. A long random hexadecimal password works well for this lab. The guard checks the default data-directory mount; database setup remains the responsibility of MySQL's official entrypoint.
 
 ## Connect and verify
 
@@ -91,6 +89,6 @@ The [CI regression](.github/workflows/smoke.yml) uses temporary projects on a di
 
 ## Scope
 
-This is a local learning example, not a production deployment. It uses the official `mysql:8.4` LTS image family rather than the floating `latest` tag; patch releases may change over time. The small guard assumes this lab's default data-directory mount and Bash-based official image. It is not a general-purpose password-policy system. Local environment variables can be seen by users with access to the Docker daemon. Production deployments need managed secrets, restricted users, backups, networking and monitoring.
+Designed for local development, this lab uses the official `mysql:8.4` LTS image family (patch releases may change). The startup guard is specific to the default data mount and Bash-based image. Environment variables are visible to users with Docker daemon access; production deployments need managed secrets, restricted users, backups, networking and monitoring.
 
 [MySQL official image documentation](https://hub.docker.com/_/mysql) · [MySQL 8.4 reference manual](https://dev.mysql.com/doc/refman/8.4/en/)
