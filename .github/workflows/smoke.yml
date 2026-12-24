@@ -1,4 +1,4 @@
-name: MySQL Compose smoke test
+name: MySQL Compose regression tests
 
 on:
   push:
@@ -19,59 +19,11 @@ concurrency:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Validate required credentials and start a disposable lab
+      - name: Run disposable Compose authentication and database regressions
         shell: bash
-        run: |
-          set -euo pipefail
-
-          if env -u MYSQL_ROOT_PASSWORD docker compose --env-file /dev/null config --quiet >/dev/null 2>&1; then
-            echo "Expected a missing password to fail validation"
-            exit 1
-          fi
-          if MYSQL_ROOT_PASSWORD= docker compose --env-file /dev/null config --quiet >/dev/null 2>&1; then
-            echo "Expected an empty password to fail validation"
-            exit 1
-          fi
-
-          export MYSQL_ROOT_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
-          trap 'docker compose down --remove-orphans' EXIT
-
-          mysql_query() {
-            docker compose exec -T -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql \
-              mysql --protocol=tcp --host=127.0.0.1 --user=root \
-              --connect-timeout=3 --batch --skip-column-names -e "$1"
-          }
-
-          wait_for_mysql() {
-            for ((seconds=0; seconds<120; seconds+=2)); do
-              if [[ "$(mysql_query 'SELECT 1' 2>/dev/null || true)" == 1 ]]; then
-                return 0
-              fi
-              sleep 2
-            done
-            echo "MySQL did not become ready"
-            docker compose ps
-            docker compose logs --tail=50 mysql
-            return 1
-          }
-
-          docker compose config --quiet
-          docker compose up -d
-          wait_for_mysql
-          [[ "$(docker compose port mysql 3306)" == '127.0.0.1:3306' ]]
-          version="$(mysql_query 'SELECT VERSION()')"
-          [[ "$version" == 8.4.* ]]
-          echo "MySQL $version answered a SQL query on the disposable lab"
-
-          mysql_query 'CREATE DATABASE ci_smoke; CREATE TABLE ci_smoke.marker (id INT PRIMARY KEY); INSERT INTO ci_smoke.marker VALUES (42);'
-          docker compose down
-          docker compose up -d
-          wait_for_mysql
-          [[ "$(mysql_query 'SELECT id FROM ci_smoke.marker')" == 42 ]]
-          echo "PASS: missing/empty passwords rejected; startup, MySQL 8.4, loopback binding and persistence verified."
+        run: bash tests/compose-regression.sh
