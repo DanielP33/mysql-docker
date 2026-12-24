@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title description">
+  <title id="title">MySQL on Docker</title>
+  <desc id="description">A local Docker Compose database lab with a read-only password guard for new installations, official MySQL 8.4 entrypoint, and persistent host storage.</desc>
+  <defs>
+    <linearGradient id="frame" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#0d1117"/><stop offset="1" stop-color="#13283b"/>
+    </linearGradient>
+    <linearGradient id="accent"><stop stop-color="#69d9fa"/><stop offset="1" stop-color="#58e5b3"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#7ab5cf" stroke-opacity=".10"/></pattern>
+    <clipPath id="crop"><rect x="1" y="1" width="1198" height="358" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#crop)">
+    <rect width="1200" height="360" fill="url(#frame)"/>
+    <rect x="630" width="570" height="360" fill="url(#grid)"/>
+    <path d="M24 28H1176" stroke="url(#accent)" stroke-width="2" stroke-opacity=".8"/>
+    <g transform="translate(49 55)" font-family="Inter,Segoe UI,Arial,sans-serif">
+      <ellipse cx="16" cy="6" rx="14" ry="5" stroke="#69d9fa" fill="none" stroke-width="1.5"/>
+      <path d="M2 6v19c0 3 6 5 14 5s14-2 14-5V6M2 15c0 3 6 5 14 5s14-2 14-5" stroke="#69d9fa" fill="none" stroke-width="1.5"/>
+      <text x="45" y="19" letter-spacing="2.1" font-size="14" font-weight="700" fill="#69d9fa" font-family="ui-monospace,Consolas,monospace">DANIELP33 / CONTAINER DATABASE / 02</text>
+      <text x="-2" y="97" font-size="60" font-weight="750" letter-spacing="-2" fill="#f1f7fc">MySQL</text>
+      <text x="-2" y="159" font-size="60" font-weight="750" letter-spacing="-2" fill="url(#accent)">on Docker</text>
+      <text x="0" y="196" font-size="19" fill="#bdcbd9">One Compose service. Persistent local data.</text>
+      <text x="0" y="222" font-size="19" fill="#bdcbd9">Guarded fresh startup, official MySQL image.</text>
+      <g transform="translate(0 249)" font-family="ui-monospace,Consolas,monospace" font-size="13" font-weight="650">
+        <rect x="0" width="117" height="31" rx="6" fill="#143049" stroke="#315c78"/><text x="58.5" y="20" text-anchor="middle" fill="#b0d8f6">MYSQL 8.4</text>
+        <rect x="127" width="155" height="31" rx="6" fill="#143049" stroke="#315c78"/><text x="204.5" y="20" text-anchor="middle" fill="#b0d8f6">COMPOSE V2</text>
+        <rect x="292" width="119" height="31" rx="6" fill="#153b34" stroke="#347b66"/><text x="351.5" y="20" text-anchor="middle" fill="#96f0c9">LOCAL LAB</text>
+      </g>
+    </g>
+    <g transform="translate(645 50)" font-family="Inter,Segoe UI,Arial,sans-serif">
+      <rect width="505" height="276" rx="16" fill="#0c1521" stroke="#315069" stroke-width="1.5"/>
+      <text x="23" y="28" font-size="13" font-family="ui-monospace,Consolas,monospace" fill="#9bb6cb" letter-spacing="1.4">LOCALHOST / STARTUP &amp; STORAGE</text>
+      <circle cx="472" cy="23" r="4" fill="#69d9fa"/><circle cx="486" cy="23" r="4" fill="#58e5b3"/>
+      <g stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M377 92V108M377 160V192M168 134H276" stroke="#69d9fa"/>
+      <path d="M372 103l5 5 5-5M372 187l5 5 5-5M271 129l5 5-5 5" stroke="#69d9fa"/>
+      <circle cx="217" cy="134" r="3" fill="#58e5b3" stroke="#0c1521"/>
+    </g>
+    <g transform="translate(26 108)">
+      <rect width="142" height="52" rx="10" fill="#182c3f" stroke="#4d7cb2"/>
+      <rect x="13" y="13" width="28" height="19" rx="3" fill="none" stroke="#82b1ff" stroke-width="1.5"/>
+      <path d="M27 32v7m-6 0h12" stroke="#82b1ff" fill="none" stroke-width="1.5"/>
+      <text x="49" y="22" fill="#d0e3ff" font-size="14" font-weight="650">Local client</text>
+      <text x="49" y="39" fill="#a6c4df" font-size="12">:3306</text>
+    </g>
+    <g transform="translate(276 45)">
+      <rect width="202" height="47" rx="9" fill="#18354b" stroke="#69d9fa"/>
+      <path d="M16 14H35V32H16ZM21 19h9M21 24h9M21 29h9" fill="none" stroke="#69d9fa" stroke-width="1.5"/>
+      <text x="45" y="20" fill="#dbf6ff" font-size="15" font-weight="650">Compose + guard</text>
+      <text x="45" y="35" fill="#a9c8d6" font-size="12">fresh startup</text>
+    </g>
+    <g transform="translate(276 109)">
+      <rect width="202" height="51" rx="10" fill="#16342f" stroke="#58e5b3" stroke-width="1.8"/>
+      <ellipse cx="25" cy="16" rx="12" ry="5" fill="#102623" stroke="#8be4c2" stroke-width="1.5"/>
+      <path d="M13 16v20c0 3 6 5 12 5s12-2 12-5V16M13 26c0 3 6 5 12 5s12-2 12-5" fill="none" stroke="#8be4c2" stroke-width="1.6"/>
+      <text x="45" y="23" font-size="16" font-weight="700" fill="#e2fff3">MySQL 8.4</text>
+      <text x="45" y="38" font-size="12" fill="#a5cebc">official image</text>
+    </g>
+    <g transform="translate(276 193)">
+      <rect width="202" height="51" rx="10" fill="#132a35" stroke="#61b2c7" stroke-width="1.6"/>
+      <path d="M14 14h10l4 4h13v20H14Z" fill="none" stroke="#89d4e4" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M14 22h27" stroke="#89d4e4" stroke-width="1.5"/>
+      <text x="49" y="22" fill="#d9f6fc" font-size="15" font-weight="700">Persistent data</text>
+      <text x="49" y="38" fill="#a4c9d1" font-size="12">host bind mount</text>
+    </g>
+    <text x="26" y="254" font-family="ui-monospace,Consolas,monospace" font-size="11" fill="#a1b7c8" letter-spacing=".5">HOST / LOOPBACK ONLY</text>
+    </g>
+  </g>
+  <rect x="1" y="1" width="1198" height="358" rx="22" fill="none" stroke="#315069" stroke-width="2"/>
+</svg>
