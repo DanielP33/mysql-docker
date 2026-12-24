@@ -62,15 +62,16 @@ export TEST_PASSWORD="$(openssl rand -hex 24)"' $CI_SQL_PASSWORD_SENTINEL # spac
 export CI_SQL_PASSWORD_SENTINEL='unexpected-expansion'
 echo "::add-mask::$TEST_PASSWORD"
 printf "MYSQL_ROOT_PASSWORD='%s'\n" "$TEST_PASSWORD" > "$env_file"
-compose config --format json | python3 -c '
-import json, os, sys
-parsed = json.load(sys.stdin)["services"]["mysql"]["environment"]["MYSQL_ROOT_PASSWORD"]
+# Inspect interpolation inputs rather than serialized model output. The latter
+# can encode literal dollars for reuse and is not the container environment.
+compose config --environment | python3 -c '
+import os, sys
 expected = os.environ["TEST_PASSWORD"]
-# Compose may escape $ in serialized config so it can be re-used as YAML.
-# The container environment and authenticated query below check the real value.
-if parsed not in (expected, expected.replace("$", "$")):
-    raise SystemExit("literal password changed during Compose parsing")
-print("PASS: rendered Compose config preserved the literal special-character value")
+entries = [line.partition("=")[2] for line in sys.stdin.read().splitlines()
+           if line.startswith("MYSQL_ROOT_PASSWORD=")]
+if entries != [expected]:
+    raise SystemExit("literal password changed in the Compose interpolation environment")
+print("PASS: Compose .env interpolation input preserved exactly")
 '
 compose config --quiet
 
@@ -124,12 +125,15 @@ expect_bad_password() {
 }
 
 compose up -d
-wait_for_mysql
-compose exec -T mysql sh -c 'printf "%s" "$MYSQL_ROOT_PASSWORD"' | python3 -c '
-import os, sys
-assert sys.stdin.read() == os.environ["TEST_PASSWORD"], "container password differs from .env"
+container_id="$(compose ps -a -q mysql)"
+docker inspect --format '{{json .Config.Env}}' "$container_id" | python3 -c '
+import json, os, sys
+entries = [line.partition("=")[2] for line in json.load(sys.stdin)
+           if line.startswith("MYSQL_ROOT_PASSWORD=")]
+assert entries == [os.environ["TEST_PASSWORD"]], "container password differs from .env"
 print("PASS: container received the exact literal password")
 '
+wait_for_mysql
 check 'published host binding' "$(compose port mysql 3306)" '127.0.0.1:3306'
 version="$(mysql_query 'SELECT VERSION()')"
 [[ "$version" == 8.4.* ]]
