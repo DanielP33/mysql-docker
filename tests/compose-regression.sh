@@ -21,10 +21,18 @@ compose() {
 }
 
 cleanup() {
+  local failed=0 remaining_containers remaining_networks
   if [[ -f "$env_file" ]]; then
-    compose down --remove-orphans >/dev/null 2>&1 || true
+    compose down --remove-orphans >/dev/null 2>&1 || failed=1
     rm -f -- "$env_file"
   fi
+  remaining_containers="$(docker ps -aq --filter "label=com.docker.compose.project=$project")" || failed=1
+  remaining_networks="$(docker network ls -q --filter "label=com.docker.compose.project=$project")" || failed=1
+  if [[ "$failed" != 0 || -n "$remaining_containers" || -n "$remaining_networks" ]]; then
+    echo 'FAIL: disposable Compose project cleanup did not complete.'
+    return 1
+  fi
+  echo 'PASS: disposable Compose project containers and network removed.'
 }
 trap cleanup EXIT
 
@@ -266,4 +274,6 @@ expect_guard_rejection 'backslash' "$(openssl rand -hex 24)"'prefix\suffix'
 expect_guard_rejection 'control character' "$(openssl rand -hex 24)"$'prefix\tsuffix'
 expect_guard_rejection 'whitespace-only password' '   '
 
+cleanup
+trap - EXIT
 echo 'PASS: actual Compose credential guard, authentication, host handshake, schema constraints, rollback, persistence and existing-data credential behavior.'
