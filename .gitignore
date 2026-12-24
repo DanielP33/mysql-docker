@@ -1,0 +1,5 @@
+# Local database credentials and persisted data
+/.env
+/.env.*
+!/.env.example
+/mysql/
