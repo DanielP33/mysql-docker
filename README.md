@@ -10,7 +10,7 @@
 |---|---|---|
 | `127.0.0.1:3306` | `./mysql/mysql/` survives container removal | Fresh password guard + wait-aware health check |
 
-[Quick start](#quick-start) · [Architecture](#how-startup-works) · [Regression tests](#regression-tests)
+[Quick start](#quick-start) · [Architecture](#how-startup-works)
 
 ## Requirements
 
@@ -25,7 +25,7 @@ From the repository directory, copy the example environment file:
 cp .env.example .env
 ```
 
-On PowerShell, use `Copy-Item .env.example .env` instead. Edit `.env` and set `MYSQL_ROOT_PASSWORD` to a new, strong, unique password (48 randomly generated hexadecimal characters are a reliable choice for a new lab). Compose rejects a missing or empty password before it creates a container. Single-quoted values preserve literal dollar signs and other supported special characters; CI checks dollar signs, spaces, hash, ampersand, semicolon, and command-substitution-looking text without executing it.
+On PowerShell, use `Copy-Item .env.example .env` instead. Edit `.env` and set `MYSQL_ROOT_PASSWORD` to a new, strong, unique password (48 randomly generated hexadecimal characters are a reliable choice for a new lab). Compose rejects a missing or empty password before it creates a container. Single-quoted values preserve literal dollar signs and other supported special characters.
 
 For a fresh lab, avoid apostrophes, backslashes, control characters, and whitespace-only passwords; a long random hexadecimal value is the simplest reliable option.
 
@@ -52,7 +52,7 @@ flowchart TD
     L["Local client :3306"] --> M
 ```
 
-For **fresh database initialization**, the [password guard](mysql-password-guard.sh) validates the password before invoking the official MySQL entrypoint. It rejects apostrophes, backslashes, control characters and whitespace-only values without printing or modifying them. This addresses an initialization issue reproduced in the [official MySQL 8.4.13 image](https://github.com/DanielP33/mysql-docker/actions/runs/51604252948). Unsupported input exits with code 64 before data is initialized. A long random hexadecimal password works well for this lab. The guard checks the default data-directory mount; database setup remains the responsibility of MySQL's official entrypoint.
+For **fresh database initialization**, the [password guard](mysql-password-guard.sh) validates the password before invoking the official MySQL entrypoint. It rejects apostrophes, backslashes, control characters and whitespace-only values without printing or modifying them. This avoids SQL escaping issues during initialization. Unsupported input exits with code 64 before data is initialized. A long random hexadecimal password works well for this lab. The guard checks the default data-directory mount; database setup remains the responsibility of MySQL's official entrypoint.
 
 ## Connect and verify
 
@@ -82,10 +82,6 @@ docker compose down   # Remove the container/network but keep the data
 To reset this disposable lab, stop and remove the container, back up anything important, then manually remove the local `./mysql/mysql/` data directory. This deletes the database permanently; it is not required for normal shutdown. `docker compose down -v` does not delete this bind-mounted directory.
 
 **Existing data:** back up any previous database before changing image versions. Do not start MySQL 8.4 against data files from an incompatible version; follow MySQL's supported migration path. The root password variable initializes a new database; editing it later does not rotate an existing user's password. The guard skips its fresh-initialization character restriction when the official image's system database directory already exists; it does not reset or change existing credentials. If you have data from a failed previous initialization, do not delete it based solely on a guard error; back up and inspect it first. If a password from an older revision of this repository was ever used outside a disposable lab, rotate it wherever it was reused. Older commits may still contain it.
-
-## Regression tests
-
-The [CI regression](.github/workflows/smoke.yml) uses temporary projects on a disposable standard GitHub-hosted runner. An [actual official-image run on MySQL 8.4.13](https://github.com/DanielP33/mysql-docker/actions/runs/51607226290) passed the application and guard checks below; see [Actions](https://github.com/DanielP33/mysql-docker/actions) for the latest run. It checks missing/empty passwords, exact literal credential handling, actual authentication and loopback handshake, expected primary-/foreign-key errors, transactional rollback, and data surviving restart, stop/start and container recreation. It also tests explicit fresh-initialization rejection of apostrophes, backslashes, control characters and whitespace-only input (guard exits before the official MySQL setup, without leaking the value or initializing system data). A new `.env` value does not rotate an initialized user's password, including a quote-containing value ignored on an existing data directory. The earlier CI run reproduced the upstream apostrophe limitation; the guard regression no longer deliberately sends the bad password into MySQL setup. It does not test arbitrary host configurations, arbitrary password characters, existing-version migrations, or production performance.
 
 ## Scope
 
