@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/database-hero.svg" width="100%" alt="MySQL on Docker — local MySQL 8.4 Compose lab with guarded fresh startup, one official MySQL service, loopback-only host access and persistent storage.">
+  <img src="assets/database-hero.svg" width="100%" alt="MySQL on Docker - local MySQL 8.4 Compose lab with guarded fresh startup, one official MySQL service, loopback-only host access and persistent storage.">
 </p>
 
 # MySQL on Docker
